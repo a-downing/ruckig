@@ -186,6 +186,46 @@ bool array_eq(const T& first, const T& second) {
 }
 
 
+TEST_CASE("short transitions at the velocity limit") {
+    struct Case {
+        double distance, start, end, acceleration, jerk;
+    };
+    const Case cases[] {
+        {0.00041010443318611225, 0.21800030643535553, 0.21781632982553256, 7.03818972773396, 207.78894069280432},
+        {0.0004101006067428359, 0.1580533916524308, 0.15720733101607764, 10.0, 500.0},
+        {0.00041010415982847684, 0.20216692450069243, 0.20197888437465528, 6.6841365453753205, 182.63469653211746},
+        {0.00041009976607121046, 0.15259744608314896, 0.15349491791928804, 10.0, 500.0},
+    };
+
+    Ruckig<1> otg;
+    for (const auto& c: cases) {
+        const double limit = std::max(c.start, c.end);
+        const double ramp = std::sqrt(std::abs(c.end - c.start) / c.jerk);
+        const double cruise = (c.distance - (c.start + c.end) * ramp) / limit;
+        REQUIRE(cruise > 0.0);
+        REQUIRE(ramp * c.jerk < c.acceleration);
+
+        for (double sign: {-1.0, 1.0}) {
+            CAPTURE(c.distance);
+            CAPTURE(sign);
+            InputParameter<1> input;
+            input.current_velocity = {sign * c.start};
+            input.target_position = {sign * c.distance};
+            input.target_velocity = {sign * c.end};
+            input.max_velocity = {limit};
+            input.max_acceleration = {c.acceleration};
+            input.max_jerk = {c.jerk};
+
+            Trajectory<1> trajectory;
+            const auto result = otg.calculate(input, trajectory);
+            CHECK(result == Result::Working);
+            if (result == Result::Working) {
+                CHECK(std::abs(trajectory.get_duration() - (2.0 * ramp + cruise)) < 1e-14);
+            }
+        }
+    }
+}
+
 TEST_CASE("trajectory") {
     RuckigThrow<3> ruckig {0.005};
     InputParameter<3> input;

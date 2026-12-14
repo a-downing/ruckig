@@ -198,7 +198,14 @@ void PositionThirdOrderStep1::time_all_none_acc0_acc1(ProfileIter& profile, doub
         profile->t[5] = 0;
         profile->t[6] = -h0 + t/2 + af/jMax;
 
-        if (profile->check<ControlSigns::UDDU, ReachedLimits::NONE>(jMax, vMax, vMin, aMax, aMin)) {
+        // vMax is the directional limit for either sign of jMax. At zero
+        // endpoint acceleration, an outward jerk phase at that limit must
+        // overshoot it, even if the excess is smaller than the velocity
+        // tolerance. Counting this alongside the VEL profile breaks Step 1.
+        const bool exceeds_velocity_limit = a0 == 0.0 && af == 0.0
+            && ((v0 == vMax && profile->t[0] > 0.0) || (vf == vMax && profile->t[6] > 0.0));
+
+        if (!exceeds_velocity_limit && profile->check<ControlSigns::UDDU, ReachedLimits::NONE>(jMax, vMax, vMin, aMax, aMin)) {
             add_profile(profile);
             if (return_after_found) {
                 return;
